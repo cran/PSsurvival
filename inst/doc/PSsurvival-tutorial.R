@@ -25,7 +25,7 @@ result_bin <- surveff(
   data = simdata_bin,
   ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
   censoring_formula = survival::Surv(time, event) ~ X1 + B1,
-  estimand = "overlap",
+  weight_method = "OW",
   censoring_method = "weibull"
 )
 
@@ -40,13 +40,13 @@ contrast_mat <- matrix(
   nrow = 3, byrow = TRUE
 )
 colnames(contrast_mat) <- c("A", "B", "C", "D")  # Must match treatment levels
-rownames(contrast_mat) <- c("A vs B", "A vs C", "A vs D") # row names are optional
+rownames(contrast_mat) <- c("A vs B", "A vs C", "A vs D")
 
 result_multi <- surveff(
   data = simdata_multi,
   ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
   censoring_formula = survival::Surv(time, event) ~ X1 + B1,
-  estimand = "ATE",
+  weight_method = "IPW",
   contrast_matrix = contrast_mat,
   censoring_method = "cox",
   variance_method = "bootstrap",
@@ -56,22 +56,40 @@ result_multi <- surveff(
 
 print(result_multi, max.len = 3)
 
-## ----estimands, eval=FALSE----------------------------------------------------
-# # ATE (default)
-# surveff(..., estimand = "ATE")
+## ----surveff-multi-trimmed----------------------------------------------------
+# with symmetric trimming
+result_multi_trimmed <- surveff(
+  data = simdata_multi,
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  censoring_formula = survival::Surv(time, event) ~ X1 + B1,
+  weight_method = "IPW",
+  trim = TRUE,
+  delta = 0.15,
+  contrast_matrix = contrast_mat,
+  censoring_method = "cox",
+  variance_method = "bootstrap",
+  B = 50,
+  seed = 123
+)
+
+print(result_multi_trimmed, max.len = 3)
+
+## ----weight-methods, eval=FALSE-----------------------------------------------
+# # IPW (targets ATE)
+# surveff(..., weight_method = "IPW")
 # 
 # # ATT targeting group B
-# surveff(..., estimand = "ATT", att_group = "B")
+# surveff(..., weight_method = "ATT", att_group = "B")
 # 
 # # Overlap weights
-# surveff(..., estimand = "overlap")
+# surveff(..., weight_method = "OW")
 
 ## ----trimming, eval=FALSE-----------------------------------------------------
-# # Symmetric trimming
-# surveff(..., estimand = "ATE", trim = "symmetric", delta = 0.1)
+# # Symmetric trimming with default delta (automatic selection)
+# surveff(..., weight_method = "IPW", trim = TRUE)
 # 
-# # Asymmetric trimming
-# surveff(..., estimand = "ATE", trim = "asymmetric", alpha = 0.05)
+# # Symmetric trimming with custom delta
+# surveff(..., weight_method = "IPW", trim = TRUE, delta = 0.1)
 
 ## ----censoring-methods, eval=FALSE--------------------------------------------
 # # Weibull censoring model
@@ -102,26 +120,25 @@ head(summ$difference_summary$`B vs A`)
 
 ## ----plot-surv, fig.width=7, fig.height=5-------------------------------------
 # Survival curves for all groups
-plot(result_multi, type = "surv", curve_width = 0.5)
+plot(result_multi, type = "surv")
 
 ## ----plot-survdiff, fig.width=7, fig.height=5---------------------------------
 # Treatment effect curves
-plot(result_multi, type = "survdiff", curve_width = 0.5)
+plot(result_multi, type = "survdiff")
 
 ## ----plot-subset-surv, fig.width=7, fig.height=5------------------------------
 # Only groups A and C
-plot(result_multi, type = "surv", curve_width = 0.5,
+plot(result_multi, type = "surv",
      strata_to_plot = c("A", "C"))
 
 ## ----plot-subset-diff, fig.width=7, fig.height=5------------------------------
 # Only specific contrasts (names must match contrast_matrix rownames exactly)
-plot(result_multi, type = "survdiff", curve_width = 0.5,
+plot(result_multi, type = "survdiff",
      strata_to_plot = c("A vs B", "A vs D"))
 
 ## ----plot-custom, fig.width=7, fig.height=5-----------------------------------
 plot(result_multi,
      type = "surv",
-     curve_width = 0.5,
      strata_to_plot = c("A", "B"),
      strata_colors = c("steelblue", "coral"),
      max_time = 15,
@@ -136,7 +153,7 @@ hr_result <- marCoxph(
   time_var = "time",
   event_var = "event",
   reference_level = "A",
-  estimand = "overlap"
+  weight_method = "OW"
 )
 
 print(hr_result)
@@ -148,7 +165,7 @@ hr_multi <- marCoxph(
   time_var = "time",
   event_var = "event",
   reference_level = "A",
-  estimand = "ATE",
+  weight_method = "IPW",
   variance_method = "bootstrap",
   B = 50,
   seed = 456
@@ -156,22 +173,39 @@ hr_multi <- marCoxph(
 
 print(hr_multi)
 
-## ----marcoxph-estimands, eval=FALSE-------------------------------------------
-# # ATE (default)
-# marCoxph(..., estimand = "ATE")
+## ----marCoxph-multi-trimmed---------------------------------------------------
+hr_multi_trimmed <- marCoxph(
+  data = simdata_multi,
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  time_var = "time",
+  event_var = "event",
+  reference_level = "A",
+  weight_method = "IPW",
+  trim = TRUE,
+  delta = 0.15,
+  variance_method = "bootstrap",
+  B = 50,
+  seed = 456
+)
+
+print(hr_multi_trimmed)
+
+## ----marcoxph-weight-methods, eval=FALSE--------------------------------------
+# # IPW (targets ATE)
+# marCoxph(..., weight_method = "IPW")
 # 
 # # ATT targeting specific group
-# marCoxph(..., estimand = "ATT", att_group = "treated")
+# marCoxph(..., weight_method = "ATT", att_group = "treated")
 # 
 # # Overlap weights
-# marCoxph(..., estimand = "overlap")
+# marCoxph(..., weight_method = "OW")
 
 ## ----marcoxph-trimming, eval=FALSE--------------------------------------------
-# # Symmetric trimming
-# marCoxph(..., estimand = "ATE", trim = "symmetric", delta = 0.1)
+# # Symmetric trimming with default delta
+# marCoxph(..., weight_method = "IPW", trim = TRUE)
 # 
-# # Asymmetric trimming
-# marCoxph(..., estimand = "ATE", trim = "asymmetric", alpha = 0.05)
+# # Symmetric trimming with custom delta
+# marCoxph(..., weight_method = "IPW", trim = TRUE, delta = 0.1)
 
 ## ----marCoxph-variance, eval=FALSE--------------------------------------------
 # # Bootstrap variance (default)
@@ -187,4 +221,62 @@ summary(hr_multi, conf_level = 0.95)
 summ_hr <- summary(hr_multi, style = "returns")
 names(summ_hr)
 summ_hr$HR  # Exponentiated hazard ratios
+
+## ----weightedKM-basic---------------------------------------------------------
+# Classical unweighted KM
+km_result <- weightedKM(
+  data = simdata_bin,
+  treatment_var = "Z",
+  time_var = "time",
+  event_var = "event",
+  weight_method = "none"
+)
+
+print(km_result)
+
+## ----weightedKM-OW------------------------------------------------------------
+# Overlap-weighted KM
+km_ow <- weightedKM(
+  data = simdata_bin,
+  treatment_var = "Z",
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  time_var = "time",
+  event_var = "event",
+  weight_method = "OW"
+)
+
+print(km_ow)
+
+## ----weightedKM-IPW-----------------------------------------------------------
+# IPW-weighted KM with trimming
+km_ipw <- weightedKM(
+  data = simdata_multi,
+  treatment_var = "Z",
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  time_var = "time",
+  event_var = "event",
+  weight_method = "IPW",
+  trim = TRUE,
+  delta = 0.1
+)
+
+print(km_ipw)
+
+## ----plot-weightedKM, fig.width=7, fig.height=5-------------------------------
+# Survival curves with log CI
+plot(km_ow, type = "Kaplan-Meier", conf_type = "log")
+
+## ----plot-weightedKM-CR, fig.width=7, fig.height=5----------------------------
+# Cumulative risk curves with log-log CI
+plot(km_ow, type = "CR", conf_type = "log-log")
+
+## ----plot-weightedKM-risktable, fig.width=7, fig.height=6---------------------
+plot(km_ipw,
+     risk_table = TRUE,
+     risk_table_breaks = c(0, 5, 10, 15),
+     risk_table_height = 0.3,
+     risk_table_stats = c("n.risk", "n.acc.event"))
+
+## ----summary-weightedKM-------------------------------------------------------
+summary(km_ow, type = "Kaplan-Meier", conf_type = "log-log", print.rows = 5)
 
