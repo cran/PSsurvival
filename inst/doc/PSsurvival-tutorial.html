@@ -2555,6 +2555,61 @@ full-precision estimates, invisibly. Customize display with
 <code>print.digits</code> and <code>print.rows</code>.</p>
 </div>
 </div>
+<div id="multiple-imputation-with-mice" class="section level2">
+<h2>6. Multiple imputation with <code>mice</code></h2>
+<p>Missing covariate data can be handled by multiple imputation.
+<code>surveff()</code> and <code>marCoxph()</code> provide
+<code>tidy()</code> and <code>df.residual()</code> methods, so they slot
+into the standard <code>mice</code> workflow — impute, fit each dataset
+with <code>with()</code>, combine with <code>pool()</code> — exactly
+like an ordinary model such as <code>coxph()</code>.</p>
+<pre class="r"><code>library(mice)
+
+d &lt;- simdata_bin
+set.seed(1)
+d$X1[sample(nrow(d), 100)] &lt;- NA          # some missing covariate values
+imp &lt;- mice(d, m = 5, printFlag = FALSE)  # impute</code></pre>
+<p>Marginal hazard ratio:</p>
+<pre class="r"><code>fit &lt;- with(imp, marCoxph(
+  data = data.frame(Z, X1, X2, X3, B1, B2, time, event),
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  time_var = &quot;time&quot;, event_var = &quot;event&quot;,
+  reference_level = &quot;A&quot;, weight_method = &quot;OW&quot;, variance_method = &quot;robust&quot;))
+summary(pool(fit))
+#&gt;   term  estimate  std.error statistic       df      p.value
+#&gt; 1  Z:B 0.5236878 0.08433858  6.209351 656.9997 9.432952e-10</code></pre>
+<p>Counterfactual survival is identical; pass a fixed
+<code>eval_times</code> so the pooled parameters line up across
+imputations:</p>
+<pre class="r"><code>fit &lt;- with(imp, surveff(
+  data = data.frame(Z, X1, X2, X3, B1, B2, time, event),
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  censoring_formula = survival::Surv(time, event) ~ X1 + B1,
+  eval_times = c(0.5, 1, 1.5), weight_method = &quot;OW&quot;, censoring_method = &quot;weibull&quot;))
+summary(pool(fit))
+#&gt;                      term     estimate   std.error   statistic         df
+#&gt; 1        survival:A@t=0.5  0.993414533 0.003816406 260.3010410  141226818
+#&gt; 2          survival:A@t=1  0.987709181 0.005030314 196.3513874    6764865
+#&gt; 3        survival:A@t=1.5  0.977930071 0.007098604 137.7637224   25162727
+#&gt; 4        survival:B@t=0.5  0.991923194 0.004099385 241.9687959  780072754
+#&gt; 5          survival:B@t=1  0.966869364 0.008018972 120.5727367 8929482505
+#&gt; 6        survival:B@t=1.5  0.934314781 0.011010260  84.8585547    3211406
+#&gt; 7 difference:B vs A@t=0.5 -0.001491338 0.005599100  -0.2663533   98684433
+#&gt; 8   difference:B vs A@t=1 -0.020839817 0.009465539  -2.2016514   44685408
+#&gt; 9 difference:B vs A@t=1.5 -0.043615290 0.013098272  -3.3298506    7003082
+#&gt;        p.value
+#&gt; 1 0.0000000000
+#&gt; 2 0.0000000000
+#&gt; 3 0.0000000000
+#&gt; 4 0.0000000000
+#&gt; 5 0.0000000000
+#&gt; 6 0.0000000000
+#&gt; 7 0.7899671567
+#&gt; 8 0.0276899456
+#&gt; 9 0.0008689304</code></pre>
+<p>The same pattern applies to multi-group data
+(<code>simdata_multi</code>).</p>
+</div>
 <div id="summary" class="section level2">
 <h2>Summary</h2>
 <table>

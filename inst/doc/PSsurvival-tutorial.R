@@ -280,3 +280,27 @@ plot(km_ipw,
 ## ----summary-weightedKM-------------------------------------------------------
 summary(km_ow, type = "Kaplan-Meier", conf_type = "log-log", print.rows = 5)
 
+## ----mice-impute, eval = requireNamespace("mice", quietly = TRUE), message = FALSE, warning = FALSE----
+library(mice)
+
+d <- simdata_bin
+set.seed(1)
+d$X1[sample(nrow(d), 100)] <- NA          # some missing covariate values
+imp <- mice(d, m = 5, printFlag = FALSE)  # impute
+
+## ----mice-marcoxph, eval = requireNamespace("mice", quietly = TRUE), warning = FALSE----
+fit <- with(imp, marCoxph(
+  data = data.frame(Z, X1, X2, X3, B1, B2, time, event),
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  time_var = "time", event_var = "event",
+  reference_level = "A", weight_method = "OW", variance_method = "robust"))
+summary(pool(fit))
+
+## ----mice-surveff, eval = requireNamespace("mice", quietly = TRUE), warning = FALSE----
+fit <- with(imp, surveff(
+  data = data.frame(Z, X1, X2, X3, B1, B2, time, event),
+  ps_formula = Z ~ X1 + X2 + X3 + B1 + B2,
+  censoring_formula = survival::Surv(time, event) ~ X1 + B1,
+  eval_times = c(0.5, 1, 1.5), weight_method = "OW", censoring_method = "weibull"))
+summary(pool(fit))
+
